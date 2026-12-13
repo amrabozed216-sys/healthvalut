@@ -22,7 +22,18 @@
   async function api(method, url, body) {
     const headers = { 'Content-Type': 'application/json' };
     if (tok()) headers.Authorization = 'Bearer ' + tok();
-    const r = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    /* Never let a request hang: a stuck fetch used to leave "thinking..." on
+       screen forever. Chat waits longer because a model turn is slow. */
+    const limit = /\/api\/chat$/.test(url) ? 45000 : 20000;
+    const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const timer = ctl ? setTimeout(() => { try { ctl.abort(); } catch (e) {} }, limit) : null;
+    let r;
+    try {
+      r = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl ? ctl.signal : undefined });
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw new Error('The assistant did not answer in time.');
+      throw new Error('Could not reach the server.');
+    } finally { if (timer) clearTimeout(timer); }
     let j = null;
     try { j = await r.json(); } catch (e) {}
     if (r.status === 401 && !/\/api\/login$/.test(url)) { signOutLocal(); throw new Error('Your session ended. Sign in again.'); }

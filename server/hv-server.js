@@ -257,6 +257,27 @@ const MIME = {
   '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8',
 };
 
+/* A build stamp that changes whenever any file in www changes, so asset URLs
+   change on a deploy and no browser can serve the previous app.js. */
+function buildStamp() {
+  let newest = 0;
+  const walk = dir => {
+    let names = [];
+    try { names = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
+    for (const d of names) {
+      const p = path.join(dir, d.name);
+      if (d.isDirectory()) walk(p);
+      else { try { const st = fs.statSync(p); if (st.mtimeMs > newest) newest = st.mtimeMs; } catch (e) {} }
+    }
+  };
+  walk(WWW);
+  return String(Math.round(newest));
+}
+const BUILD = buildStamp();
+function stampAssets(html) {
+  return String(html).replace(/((?:src|href)=")([A-Za-z0-9._-]+\.(?:js|css))(")/g, (m, a, f, z) => a + f + '?v=' + BUILD + z);
+}
+
 async function serveStatic(req, res, pathname) {
   let rel = pathname === '/' ? 'index-server.html' : decodeURIComponent(pathname.slice(1));
   if (rel === 'index.html') rel = 'index-server.html';
@@ -267,11 +288,23 @@ async function serveStatic(req, res, pathname) {
   if (!st.isFile()) return fail(res, 404, 'not found');
   const ext = path.extname(full).toLowerCase();
   const type = MIME[ext] || 'application/octet-stream';
-  const cache = ext === '.html' ? 'no-store' : 'public, max-age=300';
-  res.writeHead(200, {
-    'Content-Type': type, 'Content-Length': st.size, 'Cache-Control': cache,
+  /* The app and its scripts must never be served stale: a browser holding an
+     old app.js talks to a new server and leaves the assistant spinning. Pages
+     are no-store, scripts and styles are revalidated on every load, and the
+     page's own asset links carry ?v=<build> so a new deploy is a new URL. */
+  const cache = (ext === '.html') ? 'no-store'
+    : (ext === '.js' || ext === '.css' || ext === '.json') ? 'no-cache, must-revalidate'
+    : 'public, max-age=3600';
+  const headers = {
+    'Content-Type': type, 'Cache-Control': cache,
     'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
-  });
+  };
+  if (ext === '.html') {
+    const body = stampAssets(await fsp.readFile(full, 'utf8'));
+    res.writeHead(200, Object.assign(headers, { 'Content-Length': Buffer.byteLength(body) }));
+    return res.end(body);
+  }
+  res.writeHead(200, Object.assign(headers, { 'Content-Length': st.size, 'Last-Modified': new Date(st.mtimeMs).toUTCString() }));
   fs.createReadStream(full).pipe(res);
 }
 
@@ -519,7 +552,7 @@ boot().then(() => {
     'HealthVault server listening on http://' + HOST + ':' + PORT +
     '  cwd=' + process.cwd() +
     '  data=' + DATA_FILE +
-    '  www=' + WWW +
+    '  build=' + BUILD + ' www=' + WWW +
     '  node=' + process.version));
   const st = agent.status();
   console.log('assistant: ' + (st.mode === 'model' ? 'model ' + st.provider + ' / ' + st.model : 'scripted engine (no model key found in the environment)'));

@@ -326,27 +326,61 @@ function agentReply(u,text){const t=text.toLowerCase();const tags=profileTags(u)
  if(drugs.length){const k=drugs[0];const rep=checkNewMed(u,k);h+=tool('read_patient_record')+tool('lookup_medicine',k)+tool('check_drug_interactions',activeMeds(u).length+' active meds')+tool('check_food_interactions',k)+tool('personalise',(u.profile.chronic||[]).join(',')||'no chronic disease');return h+reportHtml(rep)}
  for(const s in KB.symptoms){const S=KB.symptoms[s];if(S.kw.some(k=>t.includes(k))){h+=tool('read_patient_record')+tool('symptom_guideline',s);h+='<b>'+S.name+'</b><br>'+S.self.map(x=>'&bull; '+esc(x)).join('<br>')+'<br><br><b>First, do any of these apply?</b><br>'+S.flags.map((f,i)=>'<label style="font-weight:400;display:block"><input type="checkbox" class="rf" style="width:auto;margin:0 6px 0 0">'+esc(f)+'</label>').join('')+'<button class="btn sm" style="margin-top:6px" onclick="A.symDecide(\''+s+'\')">Get advice</button>';return h}}
  return 'I can help with: (1) a medicine, e.g. "Augmentin" or "ibuprofen": side effects, food, interactions with your list; (2) "check my medicines"; (3) a mild symptom like diarrhea, headache, cold, sore throat, heartburn, constipation, nausea or muscle pain.'}
+/* Every ask ends in a real bubble: an answer, or an error line with a retry
+   button. A pending "thinking..." bubble can never survive a failed request,
+   an unexpected response shape or a request that never comes back. */
+let LAST_ASK='';
+A.retry=()=>{if(LAST_ASK)A.ask(LAST_ASK)};
 A.ask=async txt=>{
  const u=me();const inp=$('#ci');const text=(txt||(inp&&inp.value)||'').trim();if(!text)return;
  if(inp)inp.value='';
+ LAST_ASK=text;
  u.chat=u.chat||[];
+ const pend={r:'bot',h:'<span class="muted">thinking...</span>',pending:1};
  u.chat.push({r:'me',h:esc(text),t:text});
- u.chat.push({r:'bot',h:'<span class="muted">thinking...</span>',pending:1});
- save();render();
- let out=null;
- if(window.HV_SERVER&&window.HV&&HV.chat){
-  try{
+ u.chat.push(pend);
+ /* The waiting bubble stays in this page only. Saving it would push a
+    "thinking..." bubble to the server, and the next pull would put it back
+    over the answer that replaced it. */
+ render();
+ let done=false;
+ const errLine=msg=>'<span class="muted">'+esc(msg)+'</span><br><button class="btn alt sm" onclick="A.retry()">Try again</button>';
+ const finish=h=>{
+  if(done)return;done=true;
+  try{clearTimeout(watch)}catch(e){}
+  /* Always write into the live user object: a sync pull can replace the one
+     this function started with, and then the answer would never show. */
+  const u2=me()||u;
+  const arr=(u2.chat||[]).slice();
+  let at=-1;
+  for(let i=arr.length-1;i>=0;i--){if(arr[i]&&arr[i].pending){at=i;break}}
+  const bubble={r:'bot',h:h};
+  if(pend.mode)bubble.mode=pend.mode;
+  if(at>=0)arr[at]=bubble;else arr.push(bubble);
+  u2.chat=arr.filter(m=>!m.pending);
+  save();render();
+ };
+ const waitMs=(window.HV_ASK_TIMEOUT|0)||30000;
+ const watch=setTimeout(()=>finish(errLine('I stopped waiting for an answer. Check your connection, then tap Try again.')),waitMs);
+ let out=null,err='';
+ try{
+  if(window.HV_SERVER&&window.HV&&HV.chat){
    const msgs=u.chat.filter(m=>!m.pending).slice(-14).map(m=>({role:m.r==='me'?'user':'assistant',content:m.t||stripTags(m.h)}));
    out=await HV.chat(msgs,AGENT_STATE);
-  }catch(e){out=null}
+  }else{
+   out=localAgent(u,text);
+  }
+ }catch(e){err=(e&&e.message)||'';out=null}
+ if(!out||typeof out.reply!=='string'||!out.reply.trim()){
+  finish(errLine(err||'I could not get an answer just now. Tap Try again in a moment.'));
+  return;
  }
- if(!out)out=localAgent(u,text);
- u.chat=u.chat.filter(m=>!m.pending);
- const chips=(out.steps&&out.steps.length&&!/class="tool"/.test(out.reply||''))?stepChips(out.steps):'';
- u.chat.push({r:'bot',h:chips+out.reply,mode:out.mode});
- speakText(out.reply);
+ const chips=(out.steps&&out.steps.length&&!/class="tool"/.test(out.reply))?stepChips(out.steps):'';
+ if(out.mode)pend.mode=out.mode;
+ finish(chips+out.reply);
+ try{speakText(out.reply)}catch(e){}
  AGENT_STATE=out.state||{step:'idle'};
- save();render();
+ save();
 };
 function stripTags(h){const d=document.createElement('div');d.innerHTML=h;return (d.textContent||'').replace(/\s+/g,' ').trim()}
 function stepChips(steps){return (steps||[]).map(s=>'<span class="tool">&#8250; '+esc(s.tool)+(s.args?'('+esc(s.args)+')':'')+'</span>').join('')}
