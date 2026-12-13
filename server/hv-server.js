@@ -505,6 +505,20 @@ const shutdown = async sig => {
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 
+server.on('error', e => {
+  const code = e && e.code;
+  if (code === 'EADDRINUSE') console.error('cannot start: port ' + PORT + ' on ' + HOST + ' is already in use');
+  else if (code === 'EACCES') console.error('cannot start: not allowed to bind ' + HOST + ':' + PORT + ' (ports below 1024 need root)');
+  else console.error('cannot start: ' + (e && e.message ? e.message : e));
+  process.exit(1);
+});
+
 boot().then(() => {
-  server.listen(PORT, HOST, () => console.log('HealthVault server listening on http://' + HOST + ':' + PORT + '  data=' + DATA_FILE + '  www=' + WWW));
-}).catch(e => { console.error('boot failed', e); process.exit(1); });
+  if (!fs.existsSync(WWW)) console.warn('WARNING: web app directory not found at ' + WWW + '. Set WWW_DIR to the folder that holds index-server.html.');
+  server.listen(PORT, HOST, () => console.log(
+    'HealthVault server listening on http://' + HOST + ':' + PORT +
+    '  cwd=' + process.cwd() +
+    '  data=' + DATA_FILE +
+    '  www=' + WWW +
+    '  node=' + process.version));
+}).catch(e => { console.error('boot failed: ' + (e && e.message ? e.message : e)); process.exit(1); });
