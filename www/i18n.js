@@ -10,6 +10,19 @@
 
   /* Longest first: "Add a medicine I take" must win over "medicine". */
   const AR = [
+    ['Hello, ', 'أهلاً '],
+    ['From ', 'من '],
+    ['every ', 'كل '],
+    ['for ', 'لمدة '],
+    ['days', 'أيام'],
+    ['day', 'يوم'],
+    ['Not taken yet', 'لم يتم بعد'],
+    ['Due', 'مستحقة'],
+    ['Add', 'أضف'],
+    ['Cancel', 'إلغاء'],
+    ['Save', 'حفظ'],
+    ['Back', 'رجوع'],
+    ['Close', 'إغلاق'],
     ['Add a medicine a doctor prescribed', 'أضف دواءً وصفه الطبيب'],
     ['Add a medicine I take', 'أضف دواءً أتناوله'],
     ['Add it yourself, then we check it against your other medicines, allergies and conditions.', 'أضفه بنفسك، ثم نفحصه مقابل أدويتك الأخرى والحساسية والأمراض.'],
