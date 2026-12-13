@@ -187,11 +187,27 @@ async function callModel(messages) {
     }
     if (PROVIDER === 'gemini') {
       const sys = messages.filter(m => m.role === 'system').map(m => m.content).join('\n');
+      /* Gemini 3 attaches a thoughtSignature to every functionCall part and rejects the
+         request if it is not echoed back verbatim. So the exact parts the model returned
+         are replayed untouched (m.gemini_parts), and consecutive tool results are grouped
+         into a single user turn, which is the shape the API expects. */
       const contents = [];
-      for (const m of messages) {
+      for (let i = 0; i < messages.length; i++) {
+        const m = messages[i];
         if (m.role === 'system') continue;
         if (m.role === 'tool') {
-          contents.push({ role: 'user', parts: [{ functionResponse: { name: m.name || 'tool', response: { result: safeJson(m.content) } } }] });
+          const parts = [];
+          while (i < messages.length && messages[i].role === 'tool') {
+            const t = messages[i];
+            parts.push({ functionResponse: { name: t.name || 'tool', response: { result: safeJson(t.content) } } });
+            i++;
+          }
+          i--;
+          contents.push({ role: 'user', parts: parts });
+          continue;
+        }
+        if (m.gemini_parts && m.gemini_parts.length) {
+          contents.push({ role: 'model', parts: m.gemini_parts });
           continue;
         }
         if (m.tool_calls) {
@@ -213,14 +229,16 @@ async function callModel(messages) {
         }),
       });
       const j = await r.json();
-      if (!r.ok) throw new Error((j.error && j.error.message) || 'gemini ' + r.status);
+      if (!r.ok || j.error) throw new Error((j.error && j.error.message) || 'gemini ' + r.status);
       const cand = (j.candidates || [])[0] || {};
+      const rawParts = ((cand.content || {}).parts || []).slice();
       let text = '', calls = [];
-      for (const part of ((cand.content || {}).parts || [])) {
+      for (const part of rawParts) {
         if (part.text) text += part.text;
         if (part.functionCall) calls.push({ id: 'c' + Math.random().toString(36).slice(2, 8), type: 'function', function: { name: part.functionCall.name, arguments: JSON.stringify(part.functionCall.args || {}) } });
       }
-      return { text: text, tool_calls: calls };
+      /* rawParts carries thoughtSignature; it is replayed verbatim on the next round */
+      return { text: text, tool_calls: calls, raw_parts: rawParts };
     }
     /* openai-compatible */
     const r = await fetch(BASE_URL + '/v1/chat/completions', {
@@ -263,10 +281,29 @@ async function chat({ me, DB, messages, state }) {
 
   const convo = [{ role: 'system', content: SYSTEM }, ...messages.map(m => ({ role: m.role, content: m.content }))];
   const steps = [];
+  let flattened = false;
   for (let round = 0; round < MAX_ROUNDS; round++) {
-    const out = await callModel(convo);
+    let out;
+    try {
+      out = await callModel(convo);
+    } catch (e) {
+      const msg = String((e && e.message) || e);
+      /* A provider that demands its tool-call metadata back (Gemini 3 thought
+         signatures) can still reject a turn if the history was rebuilt without it.
+         Rather than fail the turn, drop the tool turns once and let the model plan
+         again from the conversation text. */
+      if (!flattened && /thought[_ ]?signature/i.test(msg)) {
+        flattened = true;
+        for (let i = convo.length - 1; i >= 0; i--) {
+          if (convo[i].tool_calls || convo[i].gemini_parts || convo[i].role === 'tool') convo.splice(i, 1);
+        }
+        round--;
+        continue;
+      }
+      throw e;
+    }
     if (out.tool_calls && out.tool_calls.length) {
-      convo.push({ role: 'assistant', content: out.text || '', tool_calls: out.tool_calls });
+      convo.push({ role: 'assistant', content: out.text || '', tool_calls: out.tool_calls, gemini_parts: out.raw_parts });
       for (const tc of out.tool_calls) {
         const name = tc.function.name;
         let args = {};
@@ -280,7 +317,20 @@ async function chat({ me, DB, messages, state }) {
       }
       continue;
     }
-    return { mode: 'model', provider: PROVIDER, model: MODEL, reply: textToHtml(out.text), text: out.text, state: { step: 'idle' }, steps: steps };
+    const said = String(out.text || '').trim();
+    if (!said) {
+      /* empty completion: answer with the scripted engine rather than a blank bubble */
+      const last = [...messages].reverse().find(m => m.role === 'user');
+      const fb = core.respond(last ? last.content : '', state, {
+        kb: KB, record: tools.record, doctors: tools.doctors,
+        actions: {
+          book: id => tools.exec.book_appointment(id),
+          addMedicine: o => tools.exec.add_medicine(o.label || o.key, o.hours),
+        },
+      });
+      return { mode: 'model', provider: PROVIDER, model: MODEL, reply: fb.html, text: fb.text, state: fb.state || { step: 'idle' }, steps: steps, note: 'empty model completion, answered by the scripted engine' };
+    }
+    return { mode: 'model', provider: PROVIDER, model: MODEL, reply: textToHtml(said), text: said, state: { step: 'idle' }, steps: steps };
   }
   return {
     mode: 'model', provider: PROVIDER, model: MODEL,
