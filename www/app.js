@@ -161,11 +161,20 @@ VIEWS.agent=u=>{const ch=u.chat||[];const md=window.HV_CHAT_MODE;let banner='';
  if(md&&md.mode==='simulated')banner='<div class="box">Simulated assistant: no model key is installed on this server, so the answers come from a scripted safety flow in the app. It still reads your record and books real appointments here.</div>';
  else if(md&&md.mode==='model')banner='<div class="box">Live model: '+esc(md.provider)+' / '+esc(md.model)+'. Answers are generated; the record and the booking come from this server.</div>';
  else if(!window.HV_SERVER)banner='<div class="box">Offline demo: the assistant runs inside this page from a scripted flow. No model is called.</div>';
- return '<div class="card">'+banner+voiceBar()+'<div class="chat" id="chatbox">'+(ch.length?ch.map(m=>'<div class="msg '+m.r+'">'+m.h+'</div>').join(''):'<div class="msg bot">Hi '+esc(u.name.split(' ')[0])+'. I know your record: conditions, allergies and active medicines. Ask me about a medicine (side effects, food, interactions) or tell me a mild symptom and I will follow standard OTC guidance or refer you to a doctor.</div>')+'</div></div><div style="margin-bottom:8px">'+CHIPS.map(c=>'<button class="btn alt sm" style="margin:2px" onclick="A.ask(\''+c+'\')">'+c+'</button>').join('')+'</div><div class="row"><input id="ci" placeholder="Ask about a medicine or symptom" onkeydown="if(event.key===\'Enter\')A.ask()" style="margin:0">'+micBtn()+'<button class="btn" style="flex:0 0 70px" onclick="A.ask()">Send</button></div>'+micHint()+(ch.length?'<p><button class="btn alt sm" onclick="A.clearChat()">Clear chat</button></p>':'')+'<div class="orbsafe"></div>'};
+ return '<div class="card">'+banner+voiceBar()+'<div class="chat" id="chatbox">'+(ch.length?ch.map(m=>'<div class="msg '+m.r+'">'+m.h+'</div>').join(''):'<div class="msg bot">'+esc(greetLine(u.name))+'<br><span class="muted">I have your record in front of me: conditions, allergies and the medicines you take. Ask about a medicine, or tell me a mild symptom.</span></div>')+'</div></div><div style="margin-bottom:8px">'+CHIPS.map(c=>'<button class="btn alt sm" style="margin:2px" onclick="A.ask(\''+c+'\')">'+c+'</button>').join('')+'</div><div class="row"><input id="ci" placeholder="Ask about a medicine or symptom" onkeydown="if(event.key===\'Enter\')A.ask()" style="margin:0">'+micBtn()+'<button class="btn" style="flex:0 0 70px" onclick="A.ask()">Send</button></div>'+micHint()+(ch.length?'<p><button class="btn alt sm" onclick="A.clearChat()">Clear chat</button></p>':'')+'<div class="orbsafe"></div>'};
 let AGENT_STATE={step:'idle'};
 /* ---------- floating assistant: an orb on every patient screen, opening a sheet ---------- */
 let SHEET_OPEN=false;
 const ORB_SVG='<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6" opacity=".55"/><path d="M8.5 12.2c1.1 1.3 2.3 2 3.5 2s2.4-.7 3.5-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="9.3" cy="9.7" r="1.15" fill="currentColor"/><circle cx="14.7" cy="9.7" r="1.15" fill="currentColor"/></svg>';
+/* A small human touch: the first line depends on the time of day. */
+function dayPart(){const h=new Date().getHours();return h<5?'late':h<12?'morning':h<17?'afternoon':h<22?'evening':'late'}
+function greetLine(name){
+ const n=(name||'').split(' ')[0]||'there';
+ const p=dayPart();
+ const hello=p==='morning'?'Good morning':p==='afternoon'?'Good afternoon':p==='evening'?'Good evening':'Still up';
+ const opener=p==='morning'?'Coffee first, or shall we get straight to it?':p==='afternoon'?'What can I do for you?':p==='evening'?'Long day? What do you need?':'Late one. What is going on?';
+ return hello+', '+n+'. '+opener;
+}
 function orbButton(){
  const on=MIC&&MIC.on;
  return '<button class="orb'+(on?' listening':'')+'" id="hvorb" onclick="A.orb()" aria-label="Ask the assistant" title="Ask the assistant">'+ORB_SVG+'</button>';
@@ -182,7 +191,7 @@ function ensureSheet(){
 }
 function sheetChatHtml(u){
  const ch=(u.chat||[]);
- if(!ch.length)return '<div class="msg bot">Hi '+esc((u.name||'').split(' ')[0])+'. What is going on today?</div>';
+ if(!ch.length)return '<div class="msg bot">'+esc(greetLine(u.name))+'</div>';
  return ch.map(m=>'<div class="msg '+m.r+'">'+m.h+'</div>').join('');
 }
 function renderSheet(){
