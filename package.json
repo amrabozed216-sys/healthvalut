@@ -1,0 +1,11 @@
+{
+  "name": "healthvault",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HealthVault prototype: one health record across patient, doctor and manager, with a conversational assistant.",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server/hv-server.js"
+  },
+  "dependencies": {}
+}

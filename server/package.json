@@ -1,0 +1,8 @@
+{
+  "name": "healthvault-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HealthVault prototype backend (zero dependencies)",
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node hv-server.js" }
+}

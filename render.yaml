@@ -1,0 +1,31 @@
+# Render blueprint for HealthVault.
+# In Render: New + > Blueprint > pick this repository > Apply.
+# The free plan needs no card. It sleeps after 15 idle minutes and wakes in about a minute.
+services:
+  - type: web
+    name: healthvault
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: ADMIN_PW          # manager login password, 8 characters or more. Render asks you for it.
+        sync: false
+      - key: DEMO_MODE         # "1" keeps the demo patient and demo doctors, "0" starts empty
+        value: "1"
+      - key: LLM_PROVIDER      # openai | anthropic | gemini
+        value: gemini
+      - key: LLM_MODEL         # a model id from the provider you chose
+        value: gemini-3.5-flash-lite
+      - key: LLM_API_KEY       # your own key. Render asks you for it. Never commit it.
+        sync: false
+    # The free plan has no persistent disk: the record resets to the seeded demo data
+    # whenever the service restarts or wakes from sleep. On the paid Starter plan
+    # ($7/month) uncomment this so data survives:
+    # disk:
+    #   name: hvdata
+    #   mountPath: /data
+    #   sizeGB: 1
+    # and set DATA_DIR to /data in envVars above.
