@@ -106,7 +106,7 @@ function render(){const u=me();$('#toast').classList.add('hidden');if(u&&u.role=
  if(!TAB||!tabs.some(t=>t[0]===TAB))TAB=tabs[0][0];
  $('#app').innerHTML='<header class="top"><div><h1>HealthVault</h1><small>'+esc(u.name)+' &middot; '+(u.role==='patient'?esc(u.id):u.role==='admin'?'Manager':'Doctor')+'</small></div><button class="btn alt sm" onclick="A.logout()">Sign out</button></header><div class="wrap" id="view"></div>'+(u.role==='patient'?'<button class="sos" onclick="A.sos()">SOS</button>':'')+'<nav class="tabs">'+tabs.map(t=>'<button class="'+(t[0]===TAB?'on':'')+'" onclick="A.tab(\''+t[0]+'\')"><b>'+t[1]+'</b>'+t[2]+'</button>').join('')+'</nav>';
  const v=VIEWS[TAB];$('#view').innerHTML=v(u);if(TAB==='qr')drawQR(u);if(TAB==='agent'){const c=$('#chatbox');if(c)c.scrollTop=c.scrollHeight;if(window.HV_SERVER&&!window.HV_CHAT_MODE&&window.HV&&HV.chatStatus)HV.chatStatus().then(m=>{window.HV_CHAT_MODE=m;render()}).catch(()=>{window.HV_CHAT_MODE={mode:'unknown'}});window.scrollTo(0,document.body.scrollHeight)}}
-A.tab=t=>{TAB=t;render();if(t!=='agent')window.scrollTo(0,0)};
+A.tab=t=>{if(t!=='agent')stopSpeaking();TAB=t;render();if(t!=='agent')window.scrollTo(0,0)};
 const VIEWS={};
 const chronicPills=u=>(u.profile.chronic||[]).map(c=>'<span class="pill amber">'+esc((KB.diseases.find(d=>d[0]===c)||[c,c])[1])+'</span>').join('')||'<span class="muted">None listed</span>';
 /* ---------- patient: home ---------- */
@@ -161,9 +161,88 @@ VIEWS.agent=u=>{const ch=u.chat||[];const md=window.HV_CHAT_MODE;let banner='';
  if(md&&md.mode==='simulated')banner='<div class="box">Simulated assistant: no model key is installed on this server, so the answers come from a scripted safety flow in the app. It still reads your record and books real appointments here.</div>';
  else if(md&&md.mode==='model')banner='<div class="box">Live model: '+esc(md.provider)+' / '+esc(md.model)+'. Answers are generated; the record and the booking come from this server.</div>';
  else if(!window.HV_SERVER)banner='<div class="box">Offline demo: the assistant runs inside this page from a scripted flow. No model is called.</div>';
- return '<div class="card">'+banner+'<div class="chat" id="chatbox">'+(ch.length?ch.map(m=>'<div class="msg '+m.r+'">'+m.h+'</div>').join(''):'<div class="msg bot">Hi '+esc(u.name.split(' ')[0])+'. I know your record: conditions, allergies and active medicines. Ask me about a medicine (side effects, food, interactions) or tell me a mild symptom and I will follow standard OTC guidance or refer you to a doctor.</div>')+'</div></div><div style="margin-bottom:8px">'+CHIPS.map(c=>'<button class="btn alt sm" style="margin:2px" onclick="A.ask(\''+c+'\')">'+c+'</button>').join('')+'</div><div class="row"><input id="ci" placeholder="Ask about a medicine or symptom" onkeydown="if(event.key===\'Enter\')A.ask()" style="margin:0"><button class="btn" style="flex:0 0 70px" onclick="A.ask()">Send</button></div>'+(ch.length?'<p><button class="btn alt sm" onclick="A.clearChat()">Clear chat</button></p>':'')};
+ return '<div class="card">'+banner+voiceBar()+'<div class="chat" id="chatbox">'+(ch.length?ch.map(m=>'<div class="msg '+m.r+'">'+m.h+'</div>').join(''):'<div class="msg bot">Hi '+esc(u.name.split(' ')[0])+'. I know your record: conditions, allergies and active medicines. Ask me about a medicine (side effects, food, interactions) or tell me a mild symptom and I will follow standard OTC guidance or refer you to a doctor.</div>')+'</div></div><div style="margin-bottom:8px">'+CHIPS.map(c=>'<button class="btn alt sm" style="margin:2px" onclick="A.ask(\''+c+'\')">'+c+'</button>').join('')+'</div><div class="row"><input id="ci" placeholder="Ask about a medicine or symptom" onkeydown="if(event.key===\'Enter\')A.ask()" style="margin:0">'+micBtn()+'<button class="btn" style="flex:0 0 70px" onclick="A.ask()">Send</button></div>'+micHint()+(ch.length?'<p><button class="btn alt sm" onclick="A.clearChat()">Clear chat</button></p>':'')};
 let AGENT_STATE={step:'idle'};
-A.clearChat=()=>{me().chat=[];AGENT_STATE={step:'idle'};save();render()};
+/* ---------- speech: the assistant talks, and can listen ----------
+   Everything is feature-detected. If the browser has no speech support the app
+   behaves exactly as before: text in, text out, no errors. */
+const VOICE_KEY='hv_voice_on';
+const SR_CTOR = (typeof window!=='undefined') && (window.SpeechRecognition || window.webkitSpeechRecognition);
+const TTS_OK = (typeof window!=='undefined') && ('speechSynthesis' in window) && (typeof window.SpeechSynthesisUtterance==='function');
+let MIC={on:false, text:'', rec:null, err:''};
+let LAST_SPOKEN='';
+function voiceOn(){try{const v=localStorage.getItem(VOICE_KEY);return v===null?true:v==='1'}catch(e){return true}}
+function setVoice(on){try{localStorage.setItem(VOICE_KEY,on?'1':'0')}catch(e){} if(!on)stopSpeaking()}
+function pickVoice(){
+ if(!TTS_OK)return null;
+ let vs=[];try{vs=window.speechSynthesis.getVoices()||[]}catch(e){vs=[]}
+ if(!vs.length)return null;
+ const pref=['Google UK English Female','Google US English','Microsoft Aria Online (Natural) - English (United States)','Microsoft Libby Online (Natural) - English (United Kingdom)','Samantha','Karen','Daniel'];
+ for(const p of pref){const f=vs.find(v=>v.name===p);if(f)return f}
+ const en=vs.filter(v=>/^en(-|_)/i.test(v.lang||''));
+ const natural=en.find(v=>/natural|neural|premium|enhanced|google/i.test(v.name||''));
+ return natural||en[0]||vs[0]||null;
+}
+function stopSpeaking(){if(!TTS_OK)return;try{window.speechSynthesis.cancel()}catch(e){}}
+function speakText(html){
+ if(!TTS_OK||!voiceOn())return false;
+ const t=String(html==null?'':html).replace(/<[^>]*>/g,' ').replace(/&[a-z]+;/g,' ').replace(/\s+/g,' ').trim();
+ if(!t)return false;
+ try{
+  const u=new window.SpeechSynthesisUtterance(t.slice(0,700));
+  const v=pickVoice();
+  if(v){u.voice=v;u.lang=v.lang||'en-US'}else{u.lang='en-US'}
+  u.rate=1;u.pitch=1;u.volume=1;
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(u);
+  LAST_SPOKEN=t;
+  return true;
+ }catch(e){return false}
+}
+if(TTS_OK){try{window.speechSynthesis.onvoiceschanged=()=>{pickVoice()}}catch(e){}}
+A.voice=on=>{setVoice(!!on);if(on)speakText('Voice on. I will read my answers aloud.');render()};
+const SVG_SPK_ON='<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:-3px;margin-right:6px"><path d="M3 10v4h4l5 4V6L7 10H3zm12.5 2a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM13 3.2v2.1a6.8 6.8 0 0 1 0 13.4v2.1A8.9 8.9 0 0 0 13 3.2z"/></svg>';
+const SVG_SPK_OFF='<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:-3px;margin-right:6px"><path d="M3 10v4h4l5 4V6L7 10H3z"/><path d="M15.5 9.5l4 4m0-4l-4 4" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>';
+const SVG_MIC='<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:-4px"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3z"/><path d="M18 12a6 6 0 0 1-12 0H4a8 8 0 0 0 7 7.9V22h2v-2.1A8 8 0 0 0 20 12h-2z"/></svg>';
+const SVG_STOP='<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:-2px"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+function voiceBar(){
+ if(!TTS_OK)return '<div class="box"><b>Spoken answers are not available in this browser.</b> Answers stay on screen as text.</div>';
+ const on=voiceOn();
+ return '<div class="row" style="align-items:center;margin-bottom:8px">'+
+  '<button class="btn '+(on?'':'alt')+' sm" style="flex:0 0 auto" onclick="A.voice('+(!on)+')" aria-pressed="'+(on?'true':'false')+'">'+
+   (on?SVG_SPK_ON+'Voice on':SVG_SPK_OFF+'Voice off')+'</button>'+
+  '<div style="flex:1;font-size:12.5px;color:#0f4f4a;font-weight:700">'+(on?'I read every new answer out loud.':'Muted. Answers stay on screen.')+'</div></div>';
+}
+function micBtn(){
+ if(!SR_CTOR)return '<button class="btn alt" style="flex:0 0 58px" disabled title="Speech input is not supported in this browser" aria-disabled="true">'+SVG_MIC+'</button>';
+ return '<button class="btn '+(MIC.on?'':'alt')+'" style="flex:0 0 58px" onclick="A.mic()" title="'+(MIC.on?'Stop listening':'Speak your question')+'">'+(MIC.on?SVG_STOP:SVG_MIC)+'</button>';
+}
+function micHint(){
+ if(SR_CTOR)return MIC.on?'<p class="muted" style="margin:6px 0 0">Listening... speak now.</p>':(MIC.err?'<p class="muted" style="margin:6px 0 0">'+esc(MIC.err)+'</p>':'');
+ return '<p class="muted" style="margin:6px 0 0">Voice input needs Chrome, Edge or Safari. Type your question instead.</p>';
+}
+A.mic=()=>{
+ if(!SR_CTOR){toast('Speech input is not supported in this browser');return}
+ if(MIC.on){try{MIC.rec&&MIC.rec.stop()}catch(e){} return}
+ let rec;
+ try{rec=new SR_CTOR()}catch(e){MIC.err='Microphone could not start on this device.';render();return}
+ MIC.rec=rec;MIC.on=true;MIC.err='';MIC.text='';render();
+ rec.lang='en-US';rec.interimResults=true;rec.continuous=false;rec.maxAlternatives=1;
+ rec.onresult=ev=>{
+  let said='';
+  for(let i=ev.resultIndex;i<ev.results.length;i++) said+=ev.results[i][0].transcript;
+  MIC.text=said.trim();
+  const box=document.getElementById('ci');
+  if(box) box.value=MIC.text;
+ };
+ rec.onerror=ev=>{MIC.on=false;MIC.rec=null;MIC.err='Microphone: '+((ev&&ev.error)||'could not hear anything')+'.';render()};
+ rec.onend=()=>{
+  const said=MIC.text;MIC.on=false;MIC.rec=null;render();
+  if(said){const box=document.getElementById('ci');if(box)box.value='';A.ask(said)}
+ };
+ try{rec.start()}catch(e){MIC.on=false;MIC.rec=null;MIC.err='Microphone could not start on this device.';render()}
+};
+A.clearChat=()=>{stopSpeaking();me().chat=[];AGENT_STATE={step:'idle'};save();render()};
 const tool=(n,a)=>'<span class="tool">&#128295; '+esc(n)+(a?'('+esc(a)+')':'')+'</span><br>';
 function agentReply(u,text){const t=text.toLowerCase();const tags=profileTags(u);let h='';
  if(KB.redFlagText.some(k=>t.includes(k)))return tool('triage','red-flag words')+'<b>This may be urgent.</b> Please do not wait for advice from an app. Call 123 or go to the nearest emergency department. <br><button class="btn red sm" onclick="A.sos()">Open SOS</button> <button class="btn sm" onclick="A.tab(\'docs\')">Find a doctor</button>';
@@ -190,6 +269,7 @@ A.ask=async txt=>{
  u.chat=u.chat.filter(m=>!m.pending);
  const chips=(out.steps&&out.steps.length&&!/class="tool"/.test(out.reply||''))?stepChips(out.steps):'';
  u.chat.push({r:'bot',h:chips+out.reply,mode:out.mode});
+ speakText(out.reply);
  AGENT_STATE=out.state||{step:'idle'};
  save();render();
 };

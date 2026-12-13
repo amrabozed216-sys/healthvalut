@@ -521,4 +521,6 @@ boot().then(() => {
     '  data=' + DATA_FILE +
     '  www=' + WWW +
     '  node=' + process.version));
+  const st = agent.status();
+  console.log('assistant: ' + (st.mode === 'model' ? 'model ' + st.provider + ' / ' + st.model : 'scripted engine (no model key found in the environment)'));
 }).catch(e => { console.error('boot failed: ' + (e && e.message ? e.message : e)); process.exit(1); });
