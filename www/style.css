@@ -27,3 +27,33 @@ label{font-size:13px;color:#43524f;font-weight:600}.row{display:flex;gap:8px}.ro
 .stat{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.stat div{background:#e8f3f1;border-radius:10px;padding:10px}.stat b{font-size:22px;display:block}
 .hero{text-align:center;padding:26px 10px 8px}.hero h1{color:#0f766e;margin:6px 0}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;border-bottom:1px solid #e6eeec;text-align:left}
+
+/* ---------- floating assistant orb and sheet ---------- */
+/* The SOS button sits at right 14 / bottom 86. The orb stacks above it in the
+   same thumb column with an 8px gap, so both are reachable and never overlap. */
+.orb{position:fixed;right:14px;bottom:150px;width:60px;height:60px;border-radius:50%;border:0;z-index:8;
+  background:radial-gradient(circle at 32% 28%,#5eead4,#0f766e 62%,#0b3b38);color:#fff;padding:0;
+  box-shadow:0 6px 18px rgba(15,118,110,.45),0 0 0 0 rgba(20,184,166,.5);animation:orbpulse 2.8s ease-out infinite}
+.orb svg{width:34px;height:34px;display:block;margin:0 auto}
+.orb.listening{animation:orbpulse .9s ease-out infinite}
+@keyframes orbpulse{
+  0%{box-shadow:0 6px 18px rgba(15,118,110,.45),0 0 0 0 rgba(20,184,166,.45)}
+  70%{box-shadow:0 6px 18px rgba(15,118,110,.45),0 0 0 16px rgba(20,184,166,0)}
+  100%{box-shadow:0 6px 18px rgba(15,118,110,.45),0 0 0 0 rgba(20,184,166,0)}
+}
+#hvsheet{position:fixed;inset:0;z-index:40;display:flex;align-items:flex-end;background:rgba(6,20,18,.45)}
+#hvsheet.hidden{display:none}
+#hvsheet .panel{width:100%;max-width:720px;margin:0 auto;background:#f6f9f8;border-radius:22px 22px 0 0;
+  max-height:86vh;display:flex;flex-direction:column;box-shadow:0 -10px 34px rgba(0,0,0,.32)}
+#hvsheet .head{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid #e2e8e6;
+  background:#fff;border-radius:22px 22px 0 0}
+#hvsheet .head .av{width:38px;height:38px;border-radius:50%;color:#fff;padding:0;
+  background:radial-gradient(circle at 32% 28%,#5eead4,#0f766e 62%,#0b3b38);display:flex;align-items:center;justify-content:center}
+#hvsheet .head .av svg{width:24px;height:24px}
+#hvsheet .chat{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:8px}
+#hvsheet .foot{padding:10px 14px 16px;border-top:1px solid #e2e8e6;background:#fff}
+
+/* Room at the end of the assistant view so the floating orb never covers the
+   input row or the Send button (measured at 412x900, 390x844, 360x780). */
+.orbsafe{height:78px}
+#hvsheet .head .av.listening{animation:orbpulse .9s ease-out infinite}

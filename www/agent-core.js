@@ -121,7 +121,7 @@
       if (bad.length) no.push(r.n + ': not for you (' + bad.join(', ') + ')');
       else ok.push(r);
     });
-    let h = stepsHtml(steps) + '<b>' + esc(S.name) + '</b><br>' + (S.self || []).map(x => '&bull; ' + esc(x)).join('<br>');
+    let h = stepsHtml(steps) + 'Good, none of the urgent signs. Here is what usually helps with a ' + esc(S.name.toLowerCase()) + ':<br>' + (S.self || []).map(x => '&bull; ' + esc(x)).join('<br>');
     h += '<br><b>What you can do now</b>' + (ok.map(r => box('', esc(r.n) + '<br><span class="muted">' + esc(r.note || '') + '</span>')).join('') ||
       box('Moderate', 'Nothing on the standard list fits your record. Please ask a pharmacist.'));
     if (no.length) h += '<b>Skipped for your safety</b>' + no.map(x => box('Moderate', esc(x))).join('');
@@ -159,6 +159,18 @@
         return reply(stepsHtml(steps) + 'Which of these applies? Reply with the number, or "none".<br>' +
           S.flags.map((f, i) => '<b>' + (i + 1) + '.</b> ' + esc(f)).join('<br>'));
       }
+      /* An answer that is neither "none" nor a clear match must not be read as
+         "no warning signs". Ask once more in plain words; if it is still unclear,
+         treat it as urgent rather than give home advice. */
+      if (!none && !hit) {
+        if (st.asked) {
+          steps.push({ tool: 'triage', args: 'unclear screening answer' });
+          return reply(stepsHtml(steps) + 'I am sorry, I still cannot tell from that, and I would rather be safe than guess. Please call 123 or go to the nearest emergency department now, or ask a pharmacist to check you today.<br><button class="btn red sm" onclick="A.sos()">Open SOS</button>');
+        }
+        next.step = 'screen'; next.symptom = st.symptom; next.asked = true;
+        return reply(stepsHtml(steps) + 'Sorry, I want to be sure I understand. Do any of these apply to you?<br>' +
+          S.flags.map((f, i) => '<b>' + (i + 1) + '.</b> ' + esc(f)).join('<br>') + '<br>Just say the numbers, or reply "none".');
+      }
       return reply(adviceHtml(KB, record, st.symptom, hit && !none, steps));
     }
 
@@ -188,7 +200,7 @@
         : { ok: false, why: 'no store in this context' };
       steps.push({ tool: 'add_medicine', args: KB.drugs[key].label + ' every ' + hours + 'h' });
       return reply(stepsHtml(steps) + (res.ok
-        ? '<b>Added.</b> ' + esc(KB.drugs[key].label) + ' is now in your list, every ' + hours + ' hours. It is marked as added by you, and your doctor sees who added it.'
+        ? 'Done. ' + esc(KB.drugs[key].label) + ' is in your list now, every ' + hours + ' hours. It is marked as added by you, and your doctor sees who added it.'
         : 'I could not save it: ' + esc(res.why || 'unknown reason') + '.'));
     }
 
@@ -203,14 +215,13 @@
       const res = env.actions && env.actions.book ? env.actions.book(pick.id) : { ok: false, why: 'no store in this context' };
       steps.push({ tool: 'book_appointment', args: pick.name });
       return reply(stepsHtml(steps) + (res.ok
-        ? '<b>Booked.</b> ' + esc(pick.name) + ' (' + esc(pick.specialty) + '), ' + esc(pick.city) + '. Reservation fee ' + esc(String(pick.fee)) + ' EGP, shown on your visits. The clinic confirms the time.'
+        ? 'Done, you are booked. ' + esc(pick.name) + ' (' + esc(pick.specialty) + '), ' + esc(pick.city) + '. Reservation fee ' + esc(String(pick.fee)) + ' EGP, shown on your visits. The clinic confirms the time.'
         : 'I could not book: ' + esc(res.why || 'unknown reason') + '.'));
     }
 
     /* 5. explicit intents */
     if (/^(hi|hello|hey|salam|good (morning|evening))\b/.test(t)) {
-      return reply('Hello ' + esc((record.name || '').split(' ')[0]) + '. I can read your record: ' + esc((record.conditions || []).join(', ') || 'no conditions listed') +
-        ', medicines ' + esc(medsText(record)) + '. Ask me about a medicine, tell me a mild symptom, or say "book a doctor".');
+      return reply('Hi ' + esc((record.name || '').split(' ')[0]) + '. I have your record in front of me, so I can answer with your own medicines and conditions in mind. What is going on today?');
     }
     if (/(check|review|any).*(my )?(medicines|medications|meds)|interaction.*my/.test(t)) {
       steps.push({ tool: 'read_patient_record' }, { tool: 'check_drug_interactions', args: 'all active medicines' });
@@ -262,7 +273,7 @@
       if ((S.kw || []).some(k => t.indexOf(k) >= 0)) {
         next.step = 'screen'; next.symptom = s;
         steps.push({ tool: 'read_patient_record' }, { tool: 'symptom_guideline', args: s });
-        return reply(stepsHtml(steps) + '<b>' + esc(S.name) + '</b> noted. Before advice, do any of these apply?<br>' +
+        return reply(stepsHtml(steps) + 'Okay, ' + esc(S.name.toLowerCase()) + '. Before I suggest anything, do any of these apply?<br>' +
           S.flags.map((f, i) => '<b>' + (i + 1) + '.</b> ' + esc(f)).join('<br>') +
           '<br><br>Reply with the numbers that apply, or "none".');
       }

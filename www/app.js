@@ -104,8 +104,8 @@ function render(){const u=me();$('#toast').classList.add('hidden');if(u&&u.role=
  if(!u){SES=null;return $('#app').innerHTML='<div class="wrap"><div class="hero"><div style="font-size:54px">&#129658;</div><h1>HealthVault</h1><p class="muted">Your whole health record, medicine reminders and a medicine-safety assistant. Made-up demo data only.</p></div><div class="card"><label>Email</label><input id="le" type="email" autocomplete="username"><label>Password</label><input id="lp" type="password" autocomplete="current-password"><button class="btn full" onclick="A.login()">Sign in</button><div class="row" style="margin-top:10px"><button class="btn alt" onclick="A.showReg(\'patient\')">New patient</button><button class="btn alt" onclick="A.showReg(\'doctor\')">New doctor</button></div></div><div class="card"><h3>Try it</h3><p class="muted">Loads a made-up patient: 52-year-old with diabetes and hypertension on warfarin, with Augmentin just prescribed.</p><button class="btn full" onclick="A.demo()">Open demo patient</button></div></div>'}
  const tabs=u.role==='patient'?[['home','&#127968;','Home'],['meds','&#128138;','Medicines'],['agent','&#129302;','Assistant'],['labs','&#129514;','Labs'],['docs','&#128104;&#8205;&#9877;&#65039;','Doctors'],['qr','&#9638;','My ID']]:u.role==='doctor'?[['pts','&#128193;','Patients'],['apps','&#128197;','Visits'],['prof','&#128100;','Profile']]:[['dash','&#128202;','Dashboard'],['users','&#128101;','Users'],['drs','&#9877;&#65039;','Doctors'],['aps','&#128197;','Visits'],['set','&#9881;&#65039;','Settings']];
  if(!TAB||!tabs.some(t=>t[0]===TAB))TAB=tabs[0][0];
- $('#app').innerHTML='<header class="top"><div><h1>HealthVault</h1><small>'+esc(u.name)+' &middot; '+(u.role==='patient'?esc(u.id):u.role==='admin'?'Manager':'Doctor')+'</small></div><button class="btn alt sm" onclick="A.logout()">Sign out</button></header><div class="wrap" id="view"></div>'+(u.role==='patient'?'<button class="sos" onclick="A.sos()">SOS</button>':'')+'<nav class="tabs">'+tabs.map(t=>'<button class="'+(t[0]===TAB?'on':'')+'" onclick="A.tab(\''+t[0]+'\')"><b>'+t[1]+'</b>'+t[2]+'</button>').join('')+'</nav>';
- const v=VIEWS[TAB];$('#view').innerHTML=v(u);if(TAB==='qr')drawQR(u);if(TAB==='agent'){const c=$('#chatbox');if(c)c.scrollTop=c.scrollHeight;if(window.HV_SERVER&&!window.HV_CHAT_MODE&&window.HV&&HV.chatStatus)HV.chatStatus().then(m=>{window.HV_CHAT_MODE=m;render()}).catch(()=>{window.HV_CHAT_MODE={mode:'unknown'}});window.scrollTo(0,document.body.scrollHeight)}}
+ $('#app').innerHTML='<header class="top"><div><h1>HealthVault</h1><small>'+esc(u.name)+' &middot; '+(u.role==='patient'?esc(u.id):u.role==='admin'?'Manager':'Doctor')+'</small></div><button class="btn alt sm" onclick="A.logout()">Sign out</button></header><div class="wrap" id="view"></div>'+(u.role==='patient'?'<button class="sos" onclick="A.sos()">SOS</button>':'')+(u.role==='patient'?orbButton():'')+'<nav class="tabs">'+tabs.map(t=>'<button class="'+(t[0]===TAB?'on':'')+'" onclick="A.tab(\''+t[0]+'\')"><b>'+t[1]+'</b>'+t[2]+'</button>').join('')+'</nav>';
+ const v=VIEWS[TAB];$('#view').innerHTML=v(u);if(typeof SHEET_OPEN!=='undefined'&&SHEET_OPEN)renderSheet();if(TAB==='qr')drawQR(u);if(TAB==='agent'){const c=$('#chatbox');if(c)c.scrollTop=c.scrollHeight;if(window.HV_SERVER&&!window.HV_CHAT_MODE&&window.HV&&HV.chatStatus)HV.chatStatus().then(m=>{window.HV_CHAT_MODE=m;render()}).catch(()=>{window.HV_CHAT_MODE={mode:'unknown'}});window.scrollTo(0,document.body.scrollHeight)}}
 A.tab=t=>{if(t!=='agent')stopSpeaking();TAB=t;render();if(t!=='agent')window.scrollTo(0,0)};
 const VIEWS={};
 const chronicPills=u=>(u.profile.chronic||[]).map(c=>'<span class="pill amber">'+esc((KB.diseases.find(d=>d[0]===c)||[c,c])[1])+'</span>').join('')||'<span class="muted">None listed</span>';
@@ -161,8 +161,68 @@ VIEWS.agent=u=>{const ch=u.chat||[];const md=window.HV_CHAT_MODE;let banner='';
  if(md&&md.mode==='simulated')banner='<div class="box">Simulated assistant: no model key is installed on this server, so the answers come from a scripted safety flow in the app. It still reads your record and books real appointments here.</div>';
  else if(md&&md.mode==='model')banner='<div class="box">Live model: '+esc(md.provider)+' / '+esc(md.model)+'. Answers are generated; the record and the booking come from this server.</div>';
  else if(!window.HV_SERVER)banner='<div class="box">Offline demo: the assistant runs inside this page from a scripted flow. No model is called.</div>';
- return '<div class="card">'+banner+voiceBar()+'<div class="chat" id="chatbox">'+(ch.length?ch.map(m=>'<div class="msg '+m.r+'">'+m.h+'</div>').join(''):'<div class="msg bot">Hi '+esc(u.name.split(' ')[0])+'. I know your record: conditions, allergies and active medicines. Ask me about a medicine (side effects, food, interactions) or tell me a mild symptom and I will follow standard OTC guidance or refer you to a doctor.</div>')+'</div></div><div style="margin-bottom:8px">'+CHIPS.map(c=>'<button class="btn alt sm" style="margin:2px" onclick="A.ask(\''+c+'\')">'+c+'</button>').join('')+'</div><div class="row"><input id="ci" placeholder="Ask about a medicine or symptom" onkeydown="if(event.key===\'Enter\')A.ask()" style="margin:0">'+micBtn()+'<button class="btn" style="flex:0 0 70px" onclick="A.ask()">Send</button></div>'+micHint()+(ch.length?'<p><button class="btn alt sm" onclick="A.clearChat()">Clear chat</button></p>':'')};
+ return '<div class="card">'+banner+voiceBar()+'<div class="chat" id="chatbox">'+(ch.length?ch.map(m=>'<div class="msg '+m.r+'">'+m.h+'</div>').join(''):'<div class="msg bot">Hi '+esc(u.name.split(' ')[0])+'. I know your record: conditions, allergies and active medicines. Ask me about a medicine (side effects, food, interactions) or tell me a mild symptom and I will follow standard OTC guidance or refer you to a doctor.</div>')+'</div></div><div style="margin-bottom:8px">'+CHIPS.map(c=>'<button class="btn alt sm" style="margin:2px" onclick="A.ask(\''+c+'\')">'+c+'</button>').join('')+'</div><div class="row"><input id="ci" placeholder="Ask about a medicine or symptom" onkeydown="if(event.key===\'Enter\')A.ask()" style="margin:0">'+micBtn()+'<button class="btn" style="flex:0 0 70px" onclick="A.ask()">Send</button></div>'+micHint()+(ch.length?'<p><button class="btn alt sm" onclick="A.clearChat()">Clear chat</button></p>':'')+'<div class="orbsafe"></div>'};
 let AGENT_STATE={step:'idle'};
+/* ---------- floating assistant: an orb on every patient screen, opening a sheet ---------- */
+let SHEET_OPEN=false;
+const ORB_SVG='<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6" opacity=".55"/><path d="M8.5 12.2c1.1 1.3 2.3 2 3.5 2s2.4-.7 3.5-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="9.3" cy="9.7" r="1.15" fill="currentColor"/><circle cx="14.7" cy="9.7" r="1.15" fill="currentColor"/></svg>';
+function orbButton(){
+ const on=MIC&&MIC.on;
+ return '<button class="orb'+(on?' listening':'')+'" id="hvorb" onclick="A.orb()" aria-label="Ask the assistant" title="Ask the assistant">'+ORB_SVG+'</button>';
+}
+function ensureSheet(){
+ if(document.getElementById('hvsheet'))return;
+ const d=document.createElement('div');
+ d.id='hvsheet';d.className='hidden';
+ d.innerHTML='<div class="panel" role="dialog" aria-label="HealthVault assistant">'+
+  '<div class="head"><div class="av" id="hvsav">'+ORB_SVG+'</div><div style="flex:1"><div style="font-weight:800;font-size:15px">HealthVault assistant</div><div class="muted" style="font-size:12px" id="hvsstate">Ready</div></div><button class="btn alt sm" onclick="A.closeSheet()" aria-label="Close">Close</button></div>'+
+  '<div class="chat" id="hvschat"></div>'+
+  '<div class="foot" id="hvsfoot"></div></div>';
+ document.body.appendChild(d);
+}
+function sheetChatHtml(u){
+ const ch=(u.chat||[]);
+ if(!ch.length)return '<div class="msg bot">Hi '+esc((u.name||'').split(' ')[0])+'. What is going on today?</div>';
+ return ch.map(m=>'<div class="msg '+m.r+'">'+m.h+'</div>').join('');
+}
+function renderSheet(){
+ if(!SHEET_OPEN)return;
+ ensureSheet();
+ const u=me();if(!u)return;
+ const sh=document.getElementById('hvsheet');
+ sh.className='';
+ document.getElementById('hvschat').innerHTML=sheetChatHtml(u);
+ const st=document.getElementById('hvsstate');
+ st.textContent=(MIC&&MIC.on)?'Listening...':(MIC&&MIC.err?MIC.err:(voiceOn()?'Voice on':'Voice off'));
+ const av=document.getElementById('hvsav');if(av)av.className=(MIC&&MIC.on)?'av listening':'av';
+ document.getElementById('hvsfoot').innerHTML=
+  '<div class="row" style="margin-bottom:8px;align-items:center">'+
+   '<button class="btn '+(voiceOn()?'':'alt')+' sm" style="flex:0 0 auto" onclick="A.voice('+(!voiceOn())+')">'+(voiceOn()?SVG_SPK_ON+'Voice on':SVG_SPK_OFF+'Voice off')+'</button>'+
+   '<div style="flex:1;font-size:12.5px;color:#0f4f4a;font-weight:700">'+(voiceOn()?'I will read my answers out loud.':'Answers stay on screen.')+'</div></div>'+
+  '<div class="row"><input id="ci2" placeholder="Ask me anything, or tap the mic" onkeydown="if(event.key===\'Enter\')A.askSheet()" style="margin:0">'+
+   (SR_CTOR?'<button class="btn '+(MIC.on?'':'alt')+'" style="flex:0 0 58px" onclick="A.mic()" title="'+(MIC.on?'Stop listening':'Speak your question')+'">'+(MIC.on?SVG_STOP:SVG_MIC)+'</button>':'')+
+   '<button class="btn" style="flex:0 0 70px" onclick="A.askSheet()">Send</button></div>'+
+  (SR_CTOR?'':'<p class="muted" style="margin:6px 0 0">Voice input needs Chrome, Edge or Safari. Type instead.</p>');
+ const box=document.getElementById('hvschat');
+ box.scrollTop=box.scrollHeight;
+}
+A.orb=()=>{
+ if(SHEET_OPEN){A.closeSheet();return}
+ SHEET_OPEN=true;
+ renderSheet();
+ const box=document.getElementById('hvschat');if(box)box.scrollTop=box.scrollHeight;
+ if(SR_CTOR&&!MIC.on){A.mic();setTimeout(renderSheet,60)}
+ else{const i=document.getElementById('ci2');if(i)i.focus()}
+};
+A.closeSheet=()=>{
+ SHEET_OPEN=false;
+ stopSpeaking();
+ if(MIC.on){try{MIC.rec&&MIC.rec.stop()}catch(e){} MIC.on=false;MIC.rec=null}
+ const sh=document.getElementById('hvsheet');if(sh)sh.className='hidden';
+ render();
+};
+A.askSheet=()=>{const i=document.getElementById('ci2');const t=(i&&i.value||'').trim();if(!t)return;i.value='';A.ask(t)};
+
 /* ---------- speech: the assistant talks, and can listen ----------
    Everything is feature-detected. If the browser has no speech support the app
    behaves exactly as before: text in, text out, no errors. */
@@ -184,12 +244,26 @@ function pickVoice(){
  return natural||en[0]||vs[0]||null;
 }
 function stopSpeaking(){if(!TTS_OK)return;try{window.speechSynthesis.cancel()}catch(e){}}
+/* What gets spoken: the words only. Tool chips, buttons and inputs are on the
+   screen to show what the assistant did, but reading them aloud sounds wrong. */
+function speakable(html){
+ let t='';
+ try{
+  const d=document.createElement('div');
+  d.innerHTML=String(html==null?'':html).replace(/<br\s*\/?>/gi,'. ').replace(/<\/(p|div|li|h3|b)>/gi,' ');
+  d.querySelectorAll('.tool,button,input,svg,select,textarea').forEach(e=>e.remove());
+  t=(d.textContent||'');
+ }catch(e){t=String(html==null?'':html).replace(/<[^>]*>/g,' ')}
+ t=t.replace(/&[a-z]+;/g,' ').replace(/[\u203a\u00bb]/g,' ').replace(/([?!.])\s*\./g,'$1').replace(/\.\s*\./g,'.').replace(/([:;,])\s*\./g,'$1').replace(/\s+/g,' ').trim();
+ if(t.length>600){const cut=t.slice(0,600);const stop=Math.max(cut.lastIndexOf('. '),cut.lastIndexOf('? '),cut.lastIndexOf('! '));t=(stop>200?cut.slice(0,stop+1):cut)}
+ return t;
+}
 function speakText(html){
  if(!TTS_OK||!voiceOn())return false;
- const t=String(html==null?'':html).replace(/<[^>]*>/g,' ').replace(/&[a-z]+;/g,' ').replace(/\s+/g,' ').trim();
+ const t=speakable(html);
  if(!t)return false;
  try{
-  const u=new window.SpeechSynthesisUtterance(t.slice(0,700));
+  const u=new window.SpeechSynthesisUtterance(t);
   const v=pickVoice();
   if(v){u.voice=v;u.lang=v.lang||'en-US'}else{u.lang='en-US'}
   u.rate=1;u.pitch=1;u.volume=1;
@@ -222,6 +296,7 @@ function micHint(){
  return '<p class="muted" style="margin:6px 0 0">Voice input needs Chrome, Edge or Safari. Type your question instead.</p>';
 }
 A.mic=()=>{
+ if(typeof renderSheet==='function'&&SHEET_OPEN)setTimeout(renderSheet,0);
  if(!SR_CTOR){toast('Speech input is not supported in this browser');return}
  if(MIC.on){try{MIC.rec&&MIC.rec.stop()}catch(e){} return}
  let rec;
@@ -232,13 +307,13 @@ A.mic=()=>{
   let said='';
   for(let i=ev.resultIndex;i<ev.results.length;i++) said+=ev.results[i][0].transcript;
   MIC.text=said.trim();
-  const box=document.getElementById('ci');
+  const box=document.getElementById('ci')||document.getElementById('ci2');
   if(box) box.value=MIC.text;
  };
  rec.onerror=ev=>{MIC.on=false;MIC.rec=null;MIC.err='Microphone: '+((ev&&ev.error)||'could not hear anything')+'.';render()};
  rec.onend=()=>{
   const said=MIC.text;MIC.on=false;MIC.rec=null;render();
-  if(said){const box=document.getElementById('ci');if(box)box.value='';A.ask(said)}
+  if(said){const box=document.getElementById('ci')||document.getElementById('ci2');if(box)box.value='';A.ask(said)}
  };
  try{rec.start()}catch(e){MIC.on=false;MIC.rec=null;MIC.err='Microphone could not start on this device.';render()}
 };
