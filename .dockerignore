@@ -1,0 +1,12 @@
+node_modules
+data
+.git
+.gitignore
+*.log
+.env
+apk
+test
+*.mp4
+*.zip
+*.apk
+*.png
