@@ -57,3 +57,26 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;b
    input row or the Send button (measured at 412x900, 390x844, 360x780). */
 .orbsafe{height:78px}
 #hvsheet .head .av.listening{animation:orbpulse .9s ease-out infinite}
+
+/* ---------- settings sheet ---------- */
+#hvset{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;background:rgba(6,20,18,.45)}
+#hvset.hidden{display:none}
+#hvset .panel{width:100%;max-width:720px;margin:0 auto;background:#f6f9f8;border-radius:22px 22px 0 0;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 -10px 34px rgba(0,0,0,.32)}
+#hvset .head{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid #e2e8e6;background:#fff;border-radius:22px 22px 0 0}
+#hvset .chat{padding:6px 14px 20px;overflow:auto}
+.setrow{display:flex;align-items:center;gap:10px;padding:12px 2px;border-bottom:1px solid #e6eeec}
+.setrow:last-child{border-bottom:0}
+.setlabel{flex:1;font-weight:700;font-size:14px;color:#0f4f4a}
+.setctl{display:flex;gap:6px;align-items:center}
+
+/* ---------- right to left ---------- */
+.rtl{direction:rtl}
+.rtl .top,.rtl .card,.rtl .chat,.rtl .row,.rtl table,.rtl .hero{text-align:right}
+.rtl .msg.me{align-self:flex-start}
+.rtl .msg.bot{align-self:flex-end}
+/* In Arabic the thumb column mirrors: orb and SOS move to the left edge and
+   keep the same 8px gap, so they still never touch. */
+.rtl .orb{right:auto;left:14px}
+.rtl .sos{right:auto;left:14px}
+.rtl #hvsheet .head .av{margin-left:0;margin-right:0}
+.rtl .tool{margin-right:0;margin-left:4px}

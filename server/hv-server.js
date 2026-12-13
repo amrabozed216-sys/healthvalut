@@ -379,12 +379,13 @@ async function handle(req, res) {
     if (me.role !== 'patient') return fail(res, 403, 'The assistant is for patient accounts');
     if (rateLimited(req, 'chat:' + me.id)) return fail(res, 429, 'Slow down a moment, then ask again.');
     const b = await readBody(req);
+    const lang = (b.lang === 'ar') ? 'ar' : 'en';
     const msgs = (Array.isArray(b.messages) ? b.messages : [])
       .filter(x => x && (x.role === 'user' || x.role === 'assistant') && typeof x.content === 'string' && x.content.trim())
       .slice(-14).map(x => ({ role: x.role, content: x.content.slice(0, 2000) }));
     if (!msgs.length) return fail(res, 400, 'No message');
     try {
-      const out = await agent.chat({ me: me, DB: DB, messages: msgs, state: b.state || { step: 'idle' } });
+      const out = await agent.chat({ me: me, DB: DB, messages: msgs, state: b.state || { step: 'idle' }, lang: lang });
       bump();
       return send(res, 200, out);
     } catch (e) {

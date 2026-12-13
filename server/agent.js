@@ -276,7 +276,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 const textToHtml = s => String(s || '').split(/\n{2,}/).map(p => '<p>' + esc(p).replace(/\n/g, '<br>') + '</p>').join('');
 
 /* -------------------------------------------------------------- entry point */
-async function chat({ me, DB, messages, state }) {
+async function chat({ me, DB, messages, state, lang }) {
   const tools = makeTools(me, DB, KB);
   const st = status();
 
@@ -292,7 +292,12 @@ async function chat({ me, DB, messages, state }) {
     return { mode: 'simulated', provider: null, model: null, reply: out.html, text: out.text, state: out.state, steps: out.steps || [] };
   }
 
-  const convo = [{ role: 'system', content: SYSTEM }, ...messages.map(m => ({ role: m.role, content: m.content }))];
+  /* The chosen language is part of the instructions, so the answer, the
+     warning questions and the safety wording all arrive in that language. */
+  const system = lang === 'ar'
+    ? SYSTEM + '\n\nLanguage: the patient chose Arabic. Write every reply in simple Egyptian Arabic, in Arabic script, keeping the same warm, human tone and the same short length. Keep medicine and doctor names as they are, and keep every safety rule exactly as written above. The emergency number is 123.'
+    : SYSTEM + '\n\nLanguage: reply in English.';
+  const convo = [{ role: 'system', content: system }, ...messages.map(m => ({ role: m.role, content: m.content }))];
   const steps = [];
   let flattened = false;
   for (let round = 0; round < MAX_ROUNDS; round++) {

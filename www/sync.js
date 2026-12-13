@@ -278,7 +278,7 @@
   window.HV = {
     install() {
       window.HV_SERVER = true;
-  HV.chat = (messages, state) => api('POST', '/api/chat', { messages: messages, state: state || { step: 'idle' } });
+  HV.chat = (messages, state) => api('POST', '/api/chat', { messages: messages, state: state || { step: 'idle' }, lang: (window.HVI18N ? HVI18N.lang() : 'en') });
   HV.chatStatus = () => api('GET', '/api/chat/status');
       startPolling();
     },

@@ -104,8 +104,8 @@ function render(){const u=me();$('#toast').classList.add('hidden');if(u&&u.role=
  if(!u){SES=null;return $('#app').innerHTML='<div class="wrap"><div class="hero"><div style="font-size:54px">&#129658;</div><h1>HealthVault</h1><p class="muted">Your whole health record, medicine reminders and a medicine-safety assistant. Made-up demo data only.</p></div><div class="card"><label>Email</label><input id="le" type="email" autocomplete="username"><label>Password</label><input id="lp" type="password" autocomplete="current-password"><button class="btn full" onclick="A.login()">Sign in</button><div class="row" style="margin-top:10px"><button class="btn alt" onclick="A.showReg(\'patient\')">New patient</button><button class="btn alt" onclick="A.showReg(\'doctor\')">New doctor</button></div></div><div class="card"><h3>Try it</h3><p class="muted">Loads a made-up patient: 52-year-old with diabetes and hypertension on warfarin, with Augmentin just prescribed.</p><button class="btn full" onclick="A.demo()">Open demo patient</button></div></div>'}
  const tabs=u.role==='patient'?[['home','&#127968;','Home'],['meds','&#128138;','Medicines'],['agent','&#129302;','Assistant'],['labs','&#129514;','Labs'],['docs','&#128104;&#8205;&#9877;&#65039;','Doctors'],['qr','&#9638;','My ID']]:u.role==='doctor'?[['pts','&#128193;','Patients'],['apps','&#128197;','Visits'],['prof','&#128100;','Profile']]:[['dash','&#128202;','Dashboard'],['users','&#128101;','Users'],['drs','&#9877;&#65039;','Doctors'],['aps','&#128197;','Visits'],['set','&#9881;&#65039;','Settings']];
  if(!TAB||!tabs.some(t=>t[0]===TAB))TAB=tabs[0][0];
- $('#app').innerHTML='<header class="top"><div><h1>HealthVault</h1><small>'+esc(u.name)+' &middot; '+(u.role==='patient'?esc(u.id):u.role==='admin'?'Manager':'Doctor')+'</small></div><button class="btn alt sm" onclick="A.logout()">Sign out</button></header><div class="wrap" id="view"></div>'+(u.role==='patient'?'<button class="sos" onclick="A.sos()">SOS</button>':'')+(u.role==='patient'?orbButton():'')+'<nav class="tabs">'+tabs.map(t=>'<button class="'+(t[0]===TAB?'on':'')+'" onclick="A.tab(\''+t[0]+'\')"><b>'+t[1]+'</b>'+t[2]+'</button>').join('')+'</nav>';
- const v=VIEWS[TAB];$('#view').innerHTML=v(u);if(typeof SHEET_OPEN!=='undefined'&&SHEET_OPEN)renderSheet();if(TAB==='qr')drawQR(u);if(TAB==='agent'){const c=$('#chatbox');if(c)c.scrollTop=c.scrollHeight;if(window.HV_SERVER&&!window.HV_CHAT_MODE&&window.HV&&HV.chatStatus)HV.chatStatus().then(m=>{window.HV_CHAT_MODE=m;render()}).catch(()=>{window.HV_CHAT_MODE={mode:'unknown'}});window.scrollTo(0,document.body.scrollHeight)}}
+ $('#app').innerHTML='<header class="top"><div><h1>HealthVault</h1><small>'+esc(u.name)+' &middot; '+(u.role==='patient'?esc(u.id):u.role==='admin'?'Manager':'Doctor')+'</small></div><button class="btn alt sm" onclick="A.logout()">Sign out</button><button class="btn alt sm" style="margin-left:6px;padding:6px 9px" onclick="A.settings()" aria-label="Settings" title="Settings">'+GEAR_SVG+'</button></header><div class="wrap" id="view"></div>'+(u.role==='patient'?'<button class="sos" onclick="A.sos()">SOS</button>':'')+(u.role==='patient'?orbButton():'')+'<nav class="tabs">'+tabs.map(t=>'<button class="'+(t[0]===TAB?'on':'')+'" onclick="A.tab(\''+t[0]+'\')"><b>'+t[1]+'</b>'+t[2]+'</button>').join('')+'</nav>';
+ const v=VIEWS[TAB];$('#view').innerHTML=v(u);if(window.HVI18N)HVI18N.apply(document.body);if(typeof SHEET_OPEN!=='undefined'&&SHEET_OPEN)renderSheet();if(TAB==='qr')drawQR(u);if(TAB==='agent'){const c=$('#chatbox');if(c)c.scrollTop=c.scrollHeight;if(window.HV_SERVER&&!window.HV_CHAT_MODE&&window.HV&&HV.chatStatus)HV.chatStatus().then(m=>{window.HV_CHAT_MODE=m;render()}).catch(()=>{window.HV_CHAT_MODE={mode:'unknown'}});window.scrollTo(0,document.body.scrollHeight)}}
 A.tab=t=>{if(t!=='agent')stopSpeaking();TAB=t;render();if(t!=='agent')window.scrollTo(0,0)};
 const VIEWS={};
 const chronicPills=u=>(u.profile.chronic||[]).map(c=>'<span class="pill amber">'+esc((KB.diseases.find(d=>d[0]===c)||[c,c])[1])+'</span>').join('')||'<span class="muted">None listed</span>';
@@ -166,6 +166,33 @@ let AGENT_STATE={step:'idle'};
 /* ---------- floating assistant: an orb on every patient screen, opening a sheet ---------- */
 let SHEET_OPEN=false;
 const ORB_SVG='<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6" opacity=".55"/><path d="M8.5 12.2c1.1 1.3 2.3 2 3.5 2s2.4-.7 3.5-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="9.3" cy="9.7" r="1.15" fill="currentColor"/><circle cx="14.7" cy="9.7" r="1.15" fill="currentColor"/></svg>';
+const GEAR_SVG='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M18 6l-1.6 1.6M7.6 16.4L6 18"/></svg>';
+/* Settings: voice, language and sign out, reachable from every patient screen. */
+function ensureSettings(){
+ if(document.getElementById('hvset'))return;
+ const d=document.createElement('div');
+ d.id='hvset';d.className='hidden';
+ d.innerHTML='<div class="panel" role="dialog" aria-label="Settings">'+
+  '<div class="head"><div style="flex:1"><div style="font-weight:800;font-size:15px">Settings</div><div class="muted" style="font-size:12px">Voice, language, account</div></div><button class="btn alt sm" onclick="A.closeSettings()" aria-label="Close">Close</button></div>'+
+  '<div class="chat" id="hvsetbody"></div></div>';
+ document.body.appendChild(d);
+}
+function renderSettings(){
+ if(!document.getElementById('hvset'))return;
+ const body=document.getElementById('hvsetbody');if(!body)return;
+ const ar=(window.HVI18N&&HVI18N.lang()==='ar');
+ const row=(label,inner)=>'<div class="setrow"><div class="setlabel">'+esc(label)+'</div><div class="setctl">'+inner+'</div></div>';
+ body.innerHTML=
+  row('Voice', '<button class="btn '+(voiceOn()?'':'alt')+' sm" onclick="A.voice('+(!voiceOn())+');renderSettings()">'+(voiceOn()?'Voice on':'Voice off')+'</button>')+
+  row('Language', '<button class="btn '+(!ar?'':'alt')+' sm" onclick="A.lang(\'en\')">English</button> <button class="btn '+(ar?'':'alt')+' sm" onclick="A.lang(\'ar\')">العربية</button>')+
+  row('Account', '<button class="btn alt sm" onclick="A.closeSettings();A.logout()">Sign out</button>');
+ if(window.HVI18N)HVI18N.apply(body);
+}
+A.settings=()=>{ensureSettings();const d=document.getElementById('hvset');d.className='';renderSettings()};
+A.closeSettings=()=>{const d=document.getElementById('hvset');if(d)d.className='hidden'};
+A.lang=l=>{if(window.HVI18N)HVI18N.set(l);render();renderSettings()};
+window.renderSettings=renderSettings;
+
 /* A small human touch: the first line depends on the time of day. */
 function dayPart(){const h=new Date().getHours();return h<5?'late':h<12?'morning':h<17?'afternoon':h<22?'evening':'late'}
 function greetLine(name){
@@ -212,6 +239,7 @@ function renderSheet(){
    (SR_CTOR?'<button class="btn '+(MIC.on?'':'alt')+'" style="flex:0 0 58px" onclick="A.mic()" title="'+(MIC.on?'Stop listening':'Speak your question')+'">'+(MIC.on?SVG_STOP:SVG_MIC)+'</button>':'')+
    '<button class="btn" style="flex:0 0 70px" onclick="A.askSheet()">Send</button></div>'+
   (SR_CTOR?'':'<p class="muted" style="margin:6px 0 0">Voice input needs Chrome, Edge or Safari. Type instead.</p>');
+ if(window.HVI18N)HVI18N.apply(sh);
  const box=document.getElementById('hvschat');
  box.scrollTop=box.scrollHeight;
 }
