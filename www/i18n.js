@@ -12,10 +12,7 @@
   const AR = [
     ['Hello, ', 'أهلاً '],
     ['From ', 'من '],
-    ['every ', 'كل '],
-    ['for ', 'لمدة '],
     ['days', 'أيام'],
-    ['day', 'يوم'],
     ['Not taken yet', 'لم يتم بعد'],
     ['Due', 'مستحقة'],
     ['Add', 'أضف'],
@@ -135,11 +132,20 @@
 
   const REVERSE = [['العربية', 'Arabic'], ['الإنجليزية', 'English']];
 
+  /* Replace only when the whole string is made of known phrases (plus numbers
+     and punctuation). A string the dictionary does not fully cover is left in
+     English rather than being half-translated inside an English sentence. */
   function translateText(s) {
-    let out = s;
+    const original = String(s == null ? '' : s);
+    if (!original.trim()) return original;
+    let out = original;
     for (const [en, ar] of AR) {
       if (out.indexOf(en) >= 0) out = out.split(en).join(ar);
     }
+    if (out === original) return original;
+    const rest = out.replace(/[\s\d.,:;!?'"()\-\/·•%+=&]/g, '');
+    const leftoverLatin = (rest.match(/[A-Za-z]/g) || []).length;
+    if (leftoverLatin > 0) return original;
     return out;
   }
 
@@ -152,9 +158,13 @@
       if (n.parentNode && /^(SCRIPT|STYLE)$/.test(n.parentNode.nodeName)) continue;
       if (n.nodeValue && n.nodeValue.trim()) texts.push(n);
     }
-    for (const t of texts) t.nodeValue = translateText(t.nodeValue);
+    for (const t of texts) {
+      if (t.parentNode && t.parentNode.closest && t.parentNode.closest('#hvcap,[data-no-i18n]')) continue;
+      t.nodeValue = translateText(t.nodeValue);
+    }
     const all = node.querySelectorAll ? node.querySelectorAll('[placeholder],[title],[aria-label]') : [];
     for (const el of all) {
+      if (el.closest && el.closest('#hvcap,[data-no-i18n]')) continue;
       for (const a of ['placeholder', 'title', 'aria-label']) {
         const v = el.getAttribute(a);
         if (v) el.setAttribute(a, translateText(v));
