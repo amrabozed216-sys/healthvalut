@@ -228,15 +228,16 @@ function readBody(req) {
 
 const clientIp = req => (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '?';
 const RATE = new Map();
-function rateLimited(req, key) {
+function rateLimited(req, key, limit) {
   const k = clientIp(req) + '|' + key;
   const t = nowMs();
+  const cap = limit || 10;
   const rec = RATE.get(k) || { n: 0, until: t + 15 * 60e3 };
   if (t > rec.until) { rec.n = 0; rec.until = t + 15 * 60e3; }
   rec.n++;
   RATE.set(k, rec);
   if (RATE.size > 5000) RATE.clear();
-  return rec.n > 10;
+  return rec.n > cap;
 }
 
 function authUser(req) {
@@ -377,7 +378,9 @@ async function handle(req, res) {
 
   if (p === '/api/chat' && m === 'POST') {
     if (me.role !== 'patient') return fail(res, 403, 'The assistant is for patient accounts');
-    if (rateLimited(req, 'chat:' + me.id)) return fail(res, 429, 'Slow down a moment, then ask again.');
+    /* A judge walks the assistant through a whole conversation, so chat gets a
+       wider allowance than sign-in. Sign-in stays tight. */
+    if (rateLimited(req, 'chat:' + me.id, 40)) return fail(res, 429, 'Slow down a moment, then ask again.');
     const b = await readBody(req);
     const lang = (b.lang === 'ar') ? 'ar' : 'en';
     const msgs = (Array.isArray(b.messages) ? b.messages : [])
